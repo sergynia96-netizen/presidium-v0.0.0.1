@@ -487,3 +487,31 @@ Private project
 
 **Last Updated**: 2024
 >>>>>>> e9252c9a1f1ab9b7c70dc2fdd65e8fa3e9103969
+
+## 💻 Free Cursor-style Code Studio
+
+В проект добавлен бесплатный мини-редактор кода с AI-ассистентом:
+
+- Открой раздел **Mini Apps → Code Studio** во фронтенде.
+- Редактируй файл в редакторе.
+- Напиши задачу (рефакторинг, багфикс, генерация функции).
+- Нажми **«Спросить ИИ»**.
+
+### Как включить «умный» режим (локально, бесплатно)
+
+Backend умеет работать с локальным LLM через Ollama endpoint:
+
+```bash
+ollama serve
+ollama pull qwen2.5-coder:7b
+```
+
+По умолчанию используется `http://localhost:11434/api/chat` и модель `qwen2.5-coder:7b`.
+Можно переопределить через переменные:
+
+```env
+OLLAMA_URL=http://localhost:11434/api/chat
+OLLAMA_MODEL=qwen2.5-coder:7b
+```
+
+Если Ollama недоступен, будет fallback-ответ с инструкцией по запуску.

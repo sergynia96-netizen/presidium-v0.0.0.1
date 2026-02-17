@@ -871,5 +871,99 @@ router.post('/chat', async (req, res) => {
   }
 });
 
-export default router;
+/**
+ * POST /api/code-assistant/chat
+ * Cursor-like coding assistant endpoint (works with Ollama if available)
+ */
+router.post('/code-assistant/chat', async (req, res) => {
+  try {
+    const { prompt, code, language = 'typescript' } = req.body as {
+      prompt?: string;
+      code?: string;
+      language?: string;
+    };
 
+    if (!prompt || !prompt.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: 'prompt is required',
+        timestamp: new Date().toISOString()
+      });
+    }
+
+    const systemPrompt = [
+      'Ты Senior Software Engineer и помогаешь редактировать код.',
+      'Отвечай коротко, по делу и безопасно.',
+      'Если предлагаешь исправление, возвращай готовый фрагмент кода в markdown-блоке.'
+    ].join(' ');
+
+    const composedPrompt = [
+      `Язык: ${language}`,
+      'Текущий код:',
+      code || '(пусто)',
+      'Запрос пользователя:',
+      prompt
+    ].join('\n\n');
+
+    const ollamaUrl = process.env.OLLAMA_URL || 'http://localhost:11434/api/chat';
+    const ollamaModel = process.env.OLLAMA_MODEL || 'qwen2.5-coder:7b';
+
+    try {
+      const ollamaResponse = await fetch(ollamaUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: ollamaModel,
+          stream: false,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: composedPrompt }
+          ]
+        })
+      });
+
+      if (!ollamaResponse.ok) {
+        throw new Error(`Ollama request failed: ${ollamaResponse.status}`);
+      }
+
+      const ollamaData = await ollamaResponse.json() as {
+        message?: { content?: string };
+      };
+
+      const answer = ollamaData?.message?.content?.trim();
+      if (!answer) {
+        throw new Error('Empty answer from model');
+      }
+
+      return res.json({
+        success: true,
+        provider: 'ollama',
+        model: ollamaModel,
+        reply: answer,
+        timestamp: new Date().toISOString()
+      });
+    } catch (modelError: any) {
+      const fallbackReply = [
+        'LLM-сервер недоступен, поэтому включён fallback-режим.',
+        'Что можно сделать прямо сейчас:',
+        '1) Запусти Ollama: `ollama serve`',
+        `2) Скачай модель: \`ollama pull ${ollamaModel}\``,
+        '3) Повтори запрос — ответы будут значительно лучше.',
+        '',
+        `Быстрый совет по запросу: ${prompt.trim().slice(0, 160)}`
+      ].join('\n');
+
+      return res.json({
+        success: true,
+        provider: 'fallback',
+        reply: fallbackReply,
+        warning: modelError?.message || 'LLM not available',
+        timestamp: new Date().toISOString()
+      });
+    }
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message || 'Internal server error', timestamp: new Date().toISOString() });
+  }
+});
+
+export default router;
